@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nexora POS — Mall &amp; Shop Management System</title>
+  <link rel="icon" type="image/png" href="/static/logo.png" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <!-- LOGIN OVERLAY -->
+  <div id="loginOverlay" class="login-overlay">
+    <div class="login-card">
+      <div class="brand" style="justify-content:center;margin-bottom:16px;">
+        <img src="/static/logo.png" class="login-brand-img" alt="Nexora POS" />
+        <div>
+          <h1 id="loginShopName">Nexora POS</h1>
+          <span class="badge">Mall &amp; Shop Edition</span>
+        </div>
+      </div>
+      <form id="loginForm" onsubmit="handleLogin(event)">
+        <div class="form-grid single">
+          <label>Username<input type="text" id="loginUser" value="admin" required autocomplete="username" /></label>
+          <label>Password<input type="password" id="loginPass" value="admin123" required autocomplete="current-password" /></label>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" style="margin-top:14px;">Sign In</button>
+      </form>
+      <div class="demo-creds">
+        <strong>Default Accounts:</strong><br />
+        Admin: <code>admin</code> / <code>admin123</code><br />
+        Manager: <code>manager</code> / <code>mgr123</code><br />
+        Cashier: <code>cashier</code> / <code>cash123</code> (Limited Access)
+      </div>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="/static/logo.png" class="brand-img" alt="Nexora POS" />
+        <div>
+          <h1 id="sidebarShopName">Nexora POS</h1>
+          <span class="badge" id="dbBadge">SQLite Offline</span>
+        </div>
+      </div>
+
+      <div class="user-pill">
+        <div>
+          <strong id="activeUserName">Guest</strong>
+          <small id="activeUserRole">ROLE</small>
+        </div>
+        <button class="btn btn-sm btn-danger" onclick="logout()">Logout</button>
+      </div>
+
+      <nav class="nav-links">
+        <button class="nav-btn active" data-tab="pos">POS Billing <kbd>F2</kbd></button>
+        <button class="nav-btn" data-tab="inventory" data-roles="admin,manager">Inventory &amp; Stock</button>
+        <button class="nav-btn" data-tab="purchases" data-roles="admin,manager">Purchases &amp; Suppliers</button>
+        <button class="nav-btn" data-tab="branches" data-roles="admin,manager">Branches &amp; Transfers</button>
+        <button class="nav-btn" data-tab="customers">Customers &amp; Credit</button>
+        <button class="nav-btn" data-tab="sales">Sales &amp; Returns</button>
+        <button class="nav-btn" data-tab="dashboard" data-roles="admin,manager">Reports &amp; Audit</button>
+        <button class="nav-btn" data-tab="staff" data-roles="admin">Staff &amp; Roles</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="shortcut-box">
+          <strong>Shortcuts:</strong><br />
+          <code>F2</code> Search / Scan<br />
+          <code>F4</code> Clear Cart<br />
+          <code>F8</code> Checkout Bill
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+      <!-- TAB 1: POS BILLING -->
+      <section id="tab-pos" class="tab-panel active">
+        <div class="pos-layout">
+          <div class="pos-catalog">
+            <div class="top-bar">
+              <input type="text" id="posSearch" class="search-input" placeholder="Scan Barcode or Search Product (Press Enter to add)..." autocomplete="off" />
+              <button class="btn btn-secondary" onclick="loadProducts()">Refresh</button>
+            </div>
+            <div id="posProductGrid" class="product-grid"></div>
+          </div>
+
+          <div class="pos-cart">
+            <div class="cart-header">
+              <h2>Current Bill</h2>
+              <button class="btn btn-sm btn-danger" onclick="clearCart()">Clear (F4)</button>
+            </div>
+            <div class="cart-customer">
+              <label for="posCustomer">Customer:</label>
+              <select id="posCustomer"></select>
+            </div>
+            <div id="cartItems" class="cart-items">
+              <div class="empty-state">Cart is empty. Scan a barcode or click a product to begin.</div>
+            </div>
+            <div class="cart-summary">
+              <div class="summary-row"><span>Subtotal</span><strong id="sumSubtotal">Rs. 0</strong></div>
+              <div class="summary-row"><span>Tax</span><strong id="sumTax">Rs. 0</strong></div>
+              <div class="summary-row">
+                <label for="posDiscount">Discount (Rs.)</label>
+                <input type="number" id="posDiscount" value="0" min="0" oninput="renderCart()" />
+              </div>
+              <div class="summary-row grand-total"><span>Grand Total</span><strong id="sumGrand">Rs. 0</strong></div>
+              <div class="payment-controls">
+                <select id="posPayMethod">
+                  <option value="cash">Cash</option>
+                  <option value="card">Debit / Credit Card</option>
+                  <option value="jazzcash">JazzCash</option>
+                  <option value="easypaisa">EasyPaisa</option>
+                  <option value="khata">Account Credit</option>
+                </select>
+                <input type="number" id="posPaid" placeholder="Paid Amount" min="0" oninput="updateChange()" />
+              </div>
+              <div class="summary-row change-row"><span>Change / Return</span><strong id="sumChange">Rs. 0</strong></div>
+              <button class="btn btn-primary btn-block" onclick="checkoutSale()">Complete &amp; Print Bill (F8)</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: INVENTORY -->
+      <section id="tab-inventory" class="tab-panel">
+        <div class="panel-header">
+          <h2>Inventory &amp; Stock Management</h2>
+          <div class="header-actions">
+            <input type="text" id="invSearch" class="search-input sm" placeholder="Filter products..." oninput="renderInventoryTable()" />
+            <button class="btn btn-primary" onclick="openProductModal()">+ Add Product</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Barcode / SKU</th><th>Product Name</th><th>Category / Variant</th>
+                <th class="num">Cost</th><th class="num">Sale Price</th><th class="num">Tax %</th><th class="num">Total Stock</th><th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="inventoryTbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 3: PURCHASES & SUPPLIERS -->
+      <section id="tab-purchases" class="tab-panel">
+        <div class="panel-header">
+          <h2>Purchase Orders (Stock-In) &amp; Supplier Payables</h2>
+          <div class="header-actions">
+            <button class="btn btn-secondary" onclick="openSupplierModal()">+ Add Supplier</button>
+            <button class="btn btn-primary" onclick="openPurchaseModal()">+ New Purchase (Stock-In)</button>
+          </div>
+        </div>
+        <h3 style="margin-bottom:8px;font-size:14px;color:var(--muted);">Suppliers &amp; Payable Balances</h3>
+        <div class="table-wrap" style="margin-bottom:20px;">
+          <table>
+            <thead><tr><th>Supplier Name</th><th>Company</th><th>Phone</th><th class="num">Balance Payable</th><th>Action</th></tr></thead>
+            <tbody id="suppliersTbody"></tbody>
+          </table>
+        </div>
+        <h3 style="margin-bottom:8px;font-size:14px;color:var(--muted);">Recent Purchase Orders</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>PO #</th><th>Date</th><th>Supplier</th><th>Items</th><th class="num">Total</th><th class="num">Paid</th><th class="num">Due</th></tr></thead>
+            <tbody id="purchasesTbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 4: MULTI-BRANCH & STOCK TRANSFERS -->
+      <section id="tab-branches" class="tab-panel">
+        <div class="panel-header">
+          <h2>Multi-Branch &amp; Warehouse Stock Transfers</h2>
+          <div class="header-actions">
+            <button class="btn btn-secondary" id="addBranchBtn" onclick="openBranchModal()">+ Add Branch</button>
+            <button class="btn btn-primary" onclick="openTransferModal()">Transfer Stock</button>
+          </div>
+        </div>
+
+        <h3 style="margin-bottom:8px;font-size:14px;color:var(--muted);">Branch-Wise Stock Matrix</h3>
+        <div class="table-wrap" style="margin-bottom:20px;">
+          <table>
+            <thead id="branchMatrixThead"></thead>
+            <tbody id="branchMatrixTbody"></tbody>
+          </table>
+        </div>
+
+        <h3 style="margin-bottom:8px;font-size:14px;color:var(--muted);">Stock Transfer History</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Transfer #</th><th>Date</th><th>From Branch</th><th>To Branch</th><th>Product</th><th class="num">Qty</th><th>By</th><th>Note</th></tr>
+            </thead>
+            <tbody id="transfersTbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 5: CUSTOMERS & KHATA -->
+      <section id="tab-customers" class="tab-panel">
+        <div class="panel-header">
+          <h2>Customers &amp; Credit Ledger</h2>
+          <button class="btn btn-primary" onclick="openCustomerModal()">+ Add Customer</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Name</th><th>Phone</th><th>Address</th><th class="num">Credit Limit</th><th class="num">Credit Balance</th><th>Action</th></tr></thead>
+            <tbody id="customersTbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 6: SALES & RETURNS -->
+      <section id="tab-sales" class="tab-panel">
+        <div class="panel-header">
+          <h2>Sales History &amp; Returns</h2>
+          <button class="btn btn-secondary" onclick="loadSales()">Refresh</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Invoice #</th><th>Date / Time</th><th>Cashier</th><th>Customer</th><th>Method</th><th class="num">Total</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody id="salesTbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 7: DASHBOARD, EXPENSES & AUDIT -->
+      <section id="tab-dashboard" class="tab-panel">
+        <div class="panel-header">
+          <h2>Business Overview, Expenses &amp; Audit Trail</h2>
+          <div class="header-actions">
+            <button class="btn btn-whatsapp" onclick="sendDailyReportWhatsApp()">WhatsApp Daily Report</button>
+            <button class="btn btn-secondary" onclick="loadDashboard()">Refresh</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid" style="grid-template-columns: repeat(5, 1fr);">
+          <div class="kpi-card"><span>Total Revenue</span><strong id="kpiRevenue">Rs. 0</strong></div>
+          <div class="kpi-card accent"><span>Net Profit</span><strong id="kpiNetProfit">Rs. 0</strong></div>
+          <div class="kpi-card warn"><span>Accounts Receivable</span><strong id="kpiKhata">Rs. 0</strong></div>
+          <div class="kpi-card warn"><span>Supplier Payable</span><strong id="kpiPayable">Rs. 0</strong></div>
+          <div class="kpi-card danger"><span>Low Stock Items</span><strong id="kpiLowStock">0</strong></div>
+        </div>
+
+        <div class="two-col">
+          <div class="card">
+            <h3>Add Daily Expense</h3>
+            <form id="expenseForm" class="inline-form" onsubmit="submitExpense(event)">
+              <input type="text" id="expCategory" placeholder="Category (Rent, Utilities, Supplies...)" required />
+              <input type="number" id="expAmount" placeholder="Amount (Rs.)" min="1" required />
+              <input type="text" id="expNote" placeholder="Note (Optional)" />
+              <button type="submit" class="btn btn-primary">Save</button>
+            </form>
+            <div class="table-wrap compact">
+              <table>
+                <thead><tr><th>Category</th><th class="num">Amount</th><th>Note</th></tr></thead>
+                <tbody id="expensesTbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Security Audit Log</h3>
+            <div class="table-wrap compact">
+              <table>
+                <thead><tr><th>User</th><th>Action</th><th>Details</th></tr></thead>
+                <tbody id="auditTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 8: STAFF & ROLES -->
+      <section id="tab-staff" class="tab-panel">
+        <div class="panel-header">
+          <h2>Staff Accounts &amp; Role Permissions</h2>
+          <button class="btn btn-primary" onclick="openStaffModal()">+ Add Staff</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Username</th><th>Full Name</th><th>Role</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody id="staffTbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- PRODUCT MODAL -->
+  <div id="productModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="productModalTitle">Add Product</h3>
+        <button class="close-btn" onclick="closeModal('productModal')">&times;</button>
+      </div>
+      <form id="productForm" onsubmit="saveProduct(event)">
+        <input type="hidden" id="prodId" />
+        <div class="form-grid">
+          <label>SKU *<input type="text" id="prodSku" required /></label>
+          <label>Barcode *<input type="text" id="prodBarcode" required /></label>
+          <label>Product Name *<input type="text" id="prodName" required /></label>
+          <label>Category<input type="text" id="prodCategory" value="General" /></label>
+          <label>Variant (Size/Color)<input type="text" id="prodVariant" /></label>
+          <label>Expiry (YYYY-MM-DD)<input type="text" id="prodExpiry" placeholder="Optional" /></label>
+          <label>Cost Price *<input type="number" step="0.01" id="prodCost" required /></label>
+          <label>Sale Price *<input type="number" step="0.01" id="prodSale" required /></label>
+          <label>Tax %<input type="number" step="0.01" id="prodTax" value="0" /></label>
+          <label>Stock Qty *<input type="number" step="0.01" id="prodStock" value="0" required /></label>
+          <label>Low Stock Alert<input type="number" step="0.01" id="prodAlert" value="5" /></label>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('productModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Product</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- BRANCH MODAL -->
+  <div id="branchModal" class="modal hidden">
+    <div class="modal-card sm">
+      <div class="modal-header">
+        <h3>Add New Branch / Warehouse</h3>
+        <button class="close-btn" onclick="closeModal('branchModal')">&times;</button>
+      </div>
+      <form id="branchForm" onsubmit="saveBranch(event)">
+        <div class="form-grid single">
+          <label>Branch Name *<input type="text" id="brName" placeholder="e.g. Floor 2 - Garments Wing" required /></label>
+          <label>Address<input type="text" id="brAddress" /></label>
+          <label>Phone<input type="text" id="brPhone" /></label>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('branchModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create Branch</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- STOCK TRANSFER MODAL -->
+  <div id="transferModal" class="modal hidden">
+    <div class="modal-card sm">
+      <div class="modal-header">
+        <h3>Transfer Stock Between Branches</h3>
+        <button class="close-btn" onclick="closeModal('transferModal')">&times;</button>
+      </div>
+      <form id="transferForm" onsubmit="submitTransfer(event)">
+        <div class="form-grid single">
+          <label>From Branch *
+            <select id="trfFrom" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:8px;border-radius:6px;" required></select>
+          </label>
+          <label>To Branch *
+            <select id="trfTo" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:8px;border-radius:6px;" required></select>
+          </label>
+          <label>Product *
+            <select id="trfProd" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:8px;border-radius:6px;" required></select>
+          </label>
+          <label>Quantity *<input type="number" step="0.01" id="trfQty" value="5" min="1" required /></label>
+          <label>Note<input type="text" id="trfNote" placeholder="e.g. Counter restock" /></label>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('transferModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Confirm Transfer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- SUPPLIER MODAL -->
+  <div id="supplierModal" class="modal hidden">
+    <div class="modal-card sm">
+      <div class="modal-header">
+        <h3>Add Supplier</h3>
+        <button class="close-btn" onclick="closeModal('supplierModal')">&times;</button>
+      </div>
+      <form id="supplierForm" onsubmit="saveSupplier(event)">
+        <div class="form-grid single">
+          <label>Contact Person Name *<input type="text" id="supName" required /></label>
+          <label>Company / Agency Name<input type="text" id="supCompany" /></label>
+          <label>Phone / WhatsApp<input type="text" id="supPhone" placeholder="0300-1234567" /></label>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('supplierModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Supplier</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- PURCHASE ORDER MODAL -->
+  <div id="purchaseModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>New Purchase Order (Stock-In)</h3>
+        <button class="close-btn" onclick="closeModal('purchaseModal')">&times;</button>
+      </div>
+      <form id="purchaseForm" onsubmit="submitPurchaseOrder(event)">
+        <div class="form-grid">
+          <label>Select Supplier *
+            <select id="poSupplier" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:8px;border-radius:6px;" required></select>
+          </label>
+          <label>Paid Amount Now (Rs.)
+            <input type="number" step="0.01" id="poPaid" value="0" min="0" />
+          </label>
+        </div>
+        <div style="margin-top:12px;display:grid;grid-template-columns:2fr 90px 110px auto;gap:8px;align-items:end;">
+          <label style="font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:4px;">Product
+            <select id="poProdSelect" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:8px;border-radius:6px;"></select>
+          </label>
+          <label style="font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:4px;">Qty
+            <input type="number" id="poQty" value="10" min="1" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:8px;border-radius:6px;" />
+          </label>
+          <label style="font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:4px;">Unit Cost
+            <input type="number" step="0.01" id="poCost" value="100" min="0" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:8px;border-radius:6px;" />
+          </label>
+          <button type="button" class="btn btn-secondary" onclick="addPOItem()">+ Add</button>
+        </div>
+        <div id="poItemsList" style="margin-top:10px;max-height:150px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:8px;font-size:13px;">
+          <div style="color:var(--muted);text-align:center;">No items added yet</div>
+        </div>
+        <div style="display:flex;justify-content:space-between;margin-top:10px;font-size:15px;">
+          <span>PO Grand Total:</span><strong id="poTotalLabel" style="color:var(--accent);">Rs. 0</strong>
+        </div>
+        <div class="form-grid single" style="margin-top:10px;">
+          <label>Note / Bill Ref<input type="text" id="poNote" placeholder="e.g. Supplier Bill #45" /></label>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('purchaseModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Receive Stock &amp; Save PO</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CUSTOMER MODAL -->
+  <div id="customerModal" class="modal hidden">
+    <div class="modal-card sm">
+      <div class="modal-header">
+        <h3>Add Customer</h3>
+        <button class="close-btn" onclick="closeModal('customerModal')">&times;</button>
+      </div>
+      <form id="customerForm" onsubmit="saveCustomer(event)">
+        <div class="form-grid single">
+          <label>Customer Name *<input type="text" id="custName" required /></label>
+          <label>WhatsApp / Phone<input type="text" id="custPhone" placeholder="0300-1234567" /></label>
+          <label>Address<input type="text" id="custAddress" /></label>
+          <label>Credit Limit (Rs.)<input type="number" id="custLimit" value="50000" /></label>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('customerModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Customer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- STAFF MODAL -->
+  <div id="staffModal" class="modal hidden">
+    <div class="modal-card sm">
+      <div class="modal-header">
+        <h3>Create Staff Account</h3>
+        <button class="close-btn" onclick="closeModal('staffModal')">&times;</button>
+      </div>
+      <form id="staffForm" onsubmit="saveStaff(event)">
+        <div class="form-grid single">
+          <label>Username *<input type="text" id="staffUsername" required /></label>
+          <label>Full Name *<input type="text" id="staffFullName" required /></label>
+          <label>Password (min 4 chars) *<input type="password" id="staffPassword" minlength="4" required /></label>
+          <label>Role *
+            <select id="staffRole" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:8px;border-radius:6px;">
+              <option value="cashier">Cashier (Billing Only)</option>
+              <option value="manager">Manager (Inventory + Reports)</option>
+              <option value="admin">Admin (Full Access)</option>
+            </select>
+          </label>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('staffModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create Account</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- THERMAL RECEIPT MODAL -->
+  <div id="receiptModal" class="modal hidden">
+    <div class="modal-card receipt-card">
+      <div id="receiptPrintArea" class="thermal-receipt"></div>
+      <div class="modal-footer no-print" style="flex-wrap:wrap;">
+        <button class="btn btn-whatsapp btn-sm" onclick="sendCurrentReceiptWhatsApp()">WhatsApp Bill</button>
+        <button class="btn btn-primary btn-sm" onclick="window.print()">Print 80mm</button>
+        <button class="btn btn-secondary btn-sm" onclick="closeModal('receiptModal')">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
