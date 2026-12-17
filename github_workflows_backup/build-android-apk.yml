@@ -1,0 +1,65 @@
+name: Build Nexora POS Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v5
+        with:
+          node-version: "20"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Install Capacitor Dependencies
+        run: npm install
+
+      - name: Add Android Platform & Sync Web Assets
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: Apply Nexora POS Custom Launcher Icon & Permissions
+        run: |
+          python3 - << 'PYEOF'
+          import glob, os, shutil
+          # Remove adaptive icon XMLs so the custom Nexora POS PNG logo displays cleanly
+          for xml in glob.glob("android/app/src/main/res/mipmap-anydpi-v26/*.xml"):
+              os.remove(xml)
+          # Replace all mipmap launcher icons with Nexora POS custom logo
+          for icon in glob.glob("android/app/src/main/res/mipmap-*/ic_launcher*.png"):
+              shutil.copyfile("www/logo.png", icon)
+          # Ensure internet & cleartext permissions in AndroidManifest.xml
+          p = "android/app/src/main/AndroidManifest.xml"
+          txt = open(p).read()
+          if "usesCleartextTraffic" not in txt:
+              txt = txt.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
+              open(p, "w").write(txt)
+          PYEOF
+
+      - name: Build Android APK with Gradle
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Copy Final APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Nexora_POS_v4.0.apk
+
+      - name: Upload Android APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nexora-POS-v4.0-Android-APK
+          path: Nexora_POS_v4.0.apk

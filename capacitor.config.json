@@ -3,7 +3,7 @@
   "appName": "Nexora POS",
   "webDir": "www",
   "server": {
-    "androidScheme": "http",
+    "androidScheme": "https",
     "cleartext": true
   },
   "android": {

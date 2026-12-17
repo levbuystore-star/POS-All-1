@@ -1,11 +1,8 @@
 {
   "name": "nexora-pos",
-  "version": "3.0.0",
-  "description": "Nexora POS — All-in-One Mall & Shop Management Android App (Capacitor)",
+  "version": "4.0.0",
+  "description": "Nexora POS v4.0 \u2014 Enterprise Shop & Mall Management System (Windows EXE & Android APK)",
   "private": true,
-  "scripts": {
-    "prepare:www": "node scripts/prepare_www.js"
-  },
   "dependencies": {
     "@capacitor/android": "^6.1.2",
     "@capacitor/core": "^6.1.2"
