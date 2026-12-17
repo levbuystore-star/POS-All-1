@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-windows:
+  build-windows-exe:
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -17,17 +17,17 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install dependencies
+      - name: Install PyInstaller
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pyinstaller
+          pip install pyinstaller
 
-      - name: Build Nexora_POS.exe with custom logo icon
+      - name: Build Nexora_POS.exe with Custom Logo Icon
         run: |
-          pyinstaller --noconfirm --onefile --name Nexora_POS --icon="frontend/logo.ico" --add-data "frontend;frontend" --hidden-import "pymysql" desktop_launcher.py
+          pyinstaller --noconfirm --onefile --name Nexora_POS --icon="www/logo.ico" --add-data "www;www" desktop_launcher.py
 
       - name: Upload Windows EXE Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Nexora-POS-Windows-EXE
+          name: Nexora-POS-v4.0-Windows-EXE
           path: dist/Nexora_POS.exe
